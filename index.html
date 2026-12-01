@@ -338,6 +338,27 @@
             background-color: var(--secondary-color);
             color: white;
         }
+
+        .table-wrapper {
+            overflow-x: auto;
+            margin: 1rem 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            text-align: left;
+            padding: 0.5rem 0.75rem;
+            border-bottom: 1px solid var(--code-background);
+        }
+
+        th {
+            color: var(--primary-color);
+            border-bottom: 2px solid var(--accent-color);
+        }
     </style>
 </head>
 <body>
@@ -346,6 +367,7 @@
         <h2>API Endpoints</h2>
         <ul>
             <li><a href="#introduction">Introduction</a></li>
+            <li><a href="#rate-limits">Rate Limits</a></li>
             <hr/>
             <li><a href="#health">Health Check</a></li>
             <li><a href="#grammar">Grammar Check</a></li>
@@ -372,6 +394,74 @@
                 <h2>Base URL</h2>
                 <p>All API endpoints are relative to the base URL:</p>
                 <pre><code>{{BASE_URL}}</code></pre>
+            </section>
+
+            <section id="rate-limits">
+                <h2>Rate Limits</h2>
+                <p>Requests are rate limited per client IP address, so that the service stays responsive for everyone. Each endpoint accepts a burst of requests at once, and the allowance then refills at its sustained rate. The limits reflect how expensive each kind of request is to process.</p>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Endpoint</th>
+                                <th>Burst</th>
+                                <th>Sustained rate</th>
+                                <th>Maximum request body</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td><code>/grammar/:tag</code></td>
+                                <td>20 requests</td>
+                                <td>10 requests per second</td>
+                                <td>1 MiB</td>
+                            </tr>
+                            <tr>
+                                <td><code>/speller/:tag</code></td>
+                                <td>50 requests</td>
+                                <td>25 requests per second</td>
+                                <td>1 MiB</td>
+                            </tr>
+                            <tr>
+                                <td><code>/tts/:tag/:voice</code></td>
+                                <td>3 requests</td>
+                                <td>12 requests per minute (one every 5 seconds)</td>
+                                <td>64 KiB</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>Text-to-speech also limits how many requests are synthesized at once across all clients, so when it is busy a request can be refused even though you are within your own limit.</p>
+                <p>A request body larger than the endpoint's maximum is refused with <code>413 Request Entity Too Large</code>. Send long texts in smaller pieces, such as a paragraph at a time.</p>
+
+                <h3>Handling <code>429 Too Many Requests</code></h3>
+                <p>A request that is refused for any of these reasons gets the status <code>429 Too Many Requests</code>. Check its headers before sending another request:</p>
+                <ul>
+                    <li><code>Retry-After</code>: the number of seconds to wait before sending another request. When it is present, always wait at least this long.</li>
+                    <li><code>X-Retry-In</code>: the same wait as a precise duration, such as <code>4.812s</code>. It is sent when you have exceeded a rate limit.</li>
+                    <li><code>Cs-Remediation: ban</code>: your IP address has been blocked temporarily because its traffic looked abusive. <code>Retry-After</code> gives the time left on the block, which can be hours. Send no requests until it has passed.</li>
+                </ul>
+                <p>A <code>429</code> without <code>Retry-After</code>, as when text-to-speech is busy, should be retried with an increasing delay, such as 1, 2, 4 and then 8 seconds.</p>
+                <details>
+                    <summary>Rate limit exceeded <code>429</code></summary>
+                    <pre><code>HTTP/1.1 429 Too Many Requests
+Retry-After: 5
+X-Retry-In: 4.812s
+
+Too Many Requests</code></pre>
+                </details>
+                <details>
+                    <summary>IP address blocked <code>429</code></summary>
+                    <pre><code>HTTP/1.1 429 Too Many Requests
+Cs-Remediation: ban
+Retry-After: 14102</code></pre>
+                </details>
+                <details>
+                    <summary>Text-to-speech busy <code>429</code></summary>
+                    <pre><code>HTTP/1.1 429 Too Many Requests
+
+max connections reached: 2</code></pre>
+                </details>
             </section>
 
             <section>
